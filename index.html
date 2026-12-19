@@ -50,6 +50,9 @@ dialog{width:min(94vw,520px);max-height:90vh;overflow:auto}
 dialog::backdrop{background:#0008}
 label{display:block;font-size:.85rem;color:var(--muted);margin-top:8px}
 #msg:empty,#rMsg:empty{display:none}
+.dates{flex-wrap:nowrap;gap:4px}
+.dates input{padding:8px 6px}
+.dates button{padding:8px 10px;flex:none}
 .ing{margin-top:8px}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;align-items:end}
 label.check{display:flex;gap:8px;align-items:center;margin-top:12px}
@@ -61,9 +64,10 @@ label.check input{width:24px;min-height:24px;flex:none}
 <body>
 <main>
 <section>
-  <div class="row">
+  <div class="row dates">
     <button id="prev" aria-label="Previous day">&lsaquo;</button>
     <input type="date" id="date" aria-label="Date">
+    <button type="button" id="today">Today</button>
     <button id="next" aria-label="Next day">&rsaquo;</button>
   </div>
   <div id="totals"></div>
@@ -158,11 +162,10 @@ label.check input{width:24px;min-height:24px;flex:none}
   <summary class="title"><h2>Backup and transfer</h2></summary>
   <div class="row">
     <button id="expJson" class="primary">Export JSON</button>
-    <button id="expCsv">Export CSV</button>
     <button id="imp">Import JSON</button>
   </div>
   <input type="file" id="file" accept=".json,application/json" hidden>
-  <span class="muted">To move your log: export JSON here, send the file to the other device, then import it there. CSV is for spreadsheets only.</span>
+  <span class="muted">To move your log: export JSON here, send the file to the other device, then import it there.</span>
   <details>
     <summary>USDA API key</summary>
     <span class="muted">Without a key the shared DEMO_KEY is used, which allows only about five searches per hour. Get a free key at <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">fdc.nal.usda.gov</a>. It is saved only in this browser and is not exported.</span>
@@ -784,8 +787,8 @@ function render() {
   const tile = (x, key, unit) => el('div', {className:'macro'},
     el('div', {className:'num'}, String(show(x)), el('small', {textContent: of(key) + unit})),
     el('small', {textContent: unit ? x.name : x.name + ' (g)'}), ...progress(x, key, ' g', 'left'));
-  // sodium and sugar are listed under "Other nutrients" instead of having tiles
-  const extras = extraRows(day), offTile = ['Sodium','Sugar'];
+  // sugar is listed under "Other nutrients" instead of having a tile
+  const extras = extraRows(day), offTile = ['Sugar'];
   const offTileRows = day.length ? extras.filter(x => offTile.includes(x[0])).map(([name, value, r]) =>
     [name, value + (r ? ` (${r.pct}% of ${r.goal} ${r.unit}${r.max ? ' max' : ''})` : '')]) : [];
   $('totals').replaceChildren(
@@ -847,27 +850,8 @@ function download(name, type, text) {
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
 }
 
-function toCsv() {
-  const keys = [...new Set(entries.flatMap(e => e.food.micros.map(m => `${m.name} (${m.unit})`)))].sort();
-  const cell = v => {
-    let s = v == null ? '' : String(v);
-    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheet formulas
-    return `"${s.replace(/"/g, '""')}"`;
-  };
-  const round = v => v == null ? null : Math.round(v * 10000) / 10000;
-  const rows = [['date','meal','food','brand','amount','unit', ...MAIN.map(([,n,u]) => `${n} (${u})`), ...keys]];
-  for (const e of [...entries].sort((a,b) => a.date.localeCompare(b.date) || a.added - b.added)) {
-    const x = e.grams / 100, f = e.food;
-    const micro = new Map(f.micros.map(m => [`${m.name} (${m.unit})`, m.value * x]));
-    rows.push([e.date, e.meal, f.name, f.brand, e.grams, f.unit,
-      ...MAIN.map(([k]) => round(f.per100[k] == null ? null : f.per100[k] * x)), ...keys.map(k => round(micro.get(k)))]);
-  }
-  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
-}
-
 $('expJson').onclick = () => download(`food-log-${localDate(new Date())}.json`, 'application/json',
   JSON.stringify({app:'foodlog', version:1, targets:readTargets(), entries, recipes, foods}));
-$('expCsv').onclick = () => download(`food-log-${localDate(new Date())}.csv`, 'text/csv', toCsv());
 $('imp').onclick = () => $('file').click();
 
 function validFood(f) {
@@ -950,6 +934,7 @@ function shift(days) {
   $('date').value = localDate(d);
   render();
 }
+$('today').onclick = () => { $('date').value = localDate(new Date()); render(); };
 $('prev').onclick = () => shift(-1);
 $('next').onclick = () => shift(1);
 $('date').onchange = () => { if (!$('date').value) $('date').value = localDate(new Date()); render(); };
