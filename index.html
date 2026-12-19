@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Food Log</title>
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--text:#1c201c;--muted:#667066;--line:#dde1da;--accent:#c2540a;--on:#fff;--section:#b9c0b5}
+@media (prefers-color-scheme:dark){:root{--bg:#121512;--card:#1c211c;--text:#e8ece6;--muted:#9aa59a;--line:#313831;--accent:#ff9f45;--on:#231000;--section:#58645a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif}
+main{max-width:560px;margin:auto;padding:12px 12px 40px}
+section,dialog{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:0 0 12px;color:var(--text)}
+section{border-color:var(--section)}
+h2{font-size:1rem;margin:0 0 8px}
+section>h2,summary.title h2{font-size:1.5rem}
+summary.title{margin:0}
+summary.title h2{display:inline;margin:0}
+details[open]>summary.title{margin-bottom:8px}
+input,select,button{font:inherit;color:inherit;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:8px 12px}
+input,select{width:100%;min-width:0}
+button{cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:var(--on);font-weight:600}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row>input,.row>select{flex:1 1 0}
+.row>button{white-space:nowrap}
+.kcal{font-size:2.2rem;font-weight:700}
+.kcal small,.macro small{font-size:.8rem;font-weight:400;color:var(--muted)}
+.top{display:grid;grid-template-columns:2fr 1fr;gap:6px;align-items:center;text-align:center;margin:8px 0}
+.macros{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;text-align:center}
+.macro{border:1px solid var(--line);border-radius:8px;padding:6px 2px;font-weight:700}
+.macro small{display:block}
+.macro .num{font-size:clamp(1.05rem,5.2vw,1.6rem);white-space:nowrap}
+.macro .num small{display:inline;font-size:.75rem}
+.top .macro .num{font-size:1.6rem}
+.item{display:block;width:100%;text-align:left;margin-top:6px}
+.item small,.muted{color:var(--muted);font-size:.85rem;display:block}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+td{border-bottom:1px solid var(--line);padding:5px 0}
+td+td{text-align:right}
+.bar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--accent)}
+.macro .left,.kcalLeft{display:block;font-size:.75rem;font-weight:400;color:var(--muted)}
+.kcalLeft{margin-top:4px}
+.minerals{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px;margin:12px 0 4px;padding-top:12px;border-top:1px solid;border-image:linear-gradient(to right,transparent,var(--accent) 25%,var(--accent) 75%,transparent) 1;text-align:center}
+.mineral{border:1px solid var(--line);border-radius:8px;padding:4px 0;font-size:.82rem;font-weight:700;white-space:nowrap}
+.mineral small{display:block;font-size:.72rem;font-weight:400;color:var(--muted);white-space:normal}
+summary{cursor:pointer;min-height:32px;margin-top:8px}
+dialog{width:min(94vw,520px);max-height:90vh;overflow:auto}
+dialog::backdrop{background:#0008}
+label{display:block;font-size:.85rem;color:var(--muted);margin-top:8px}
+#msg:empty,#rMsg:empty{display:none}
+.ing{margin-top:8px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;align-items:end}
+label.check{display:flex;gap:8px;align-items:center;margin-top:12px}
+label.check input{width:24px;min-height:24px;flex:none}
+.ing>span{flex:1 1 100%}
+.row>.item{flex:1 1 0;margin-top:0;min-width:0;white-space:normal}
+</style>
+</head>
+<body>
+<main>
+<section>
+  <div class="row">
+    <button id="prev" aria-label="Previous day">&lsaquo;</button>
+    <input type="date" id="date" aria-label="Date">
+    <button id="next" aria-label="Next day">&rsaquo;</button>
+  </div>
+  <div id="totals"></div>
+  <details id="targetBox">
+    <summary>Daily targets</summary>
+    <form id="targetForm">
+      <label for="t-kcal">Calories (kcal)</label><input id="t-kcal" type="number" inputmode="decimal" min="0" step="any">
+      <label for="t-protein">Protein (g)</label><input id="t-protein" type="number" inputmode="decimal" min="0" step="any">
+      <label for="t-carbs">Carbs (g)</label><input id="t-carbs" type="number" inputmode="decimal" min="0" step="any">
+      <label for="t-fat">Fat (g)</label><input id="t-fat" type="number" inputmode="decimal" min="0" step="any">
+      <label for="t-sex">Sex (for recommended daily amounts)</label>
+      <select id="t-sex"><option value="">Not set</option><option value="f">Female</option><option value="m">Male</option></select>
+      <label for="t-age">Age</label>
+      <select id="t-age"><option value="">Not set</option><option value="19">19–30</option><option value="31">31–50</option><option value="51">51–70</option><option value="71">71 or older</option></select>
+      <span class="muted">Leave a box empty for no target. The same targets apply to every day.</span>
+      <button class="primary" style="width:100%;margin-top:8px">Save targets</button>
+    </form>
+  </details>
+</section>
+
+<section>
+  <h2>Add food</h2>
+  <form id="search" class="row">
+    <input id="q" type="search" placeholder="e.g. egg, oats, banana" enterkeyhint="search" aria-label="Food name">
+    <button class="primary">Search</button>
+  </form>
+  <form id="barcode" class="row" style="margin-top:8px">
+    <input id="code" inputmode="numeric" placeholder="Barcode number" aria-label="Barcode number">
+    <button>Look up</button>
+  </form>
+  <p id="msg" role="status"></p>
+  <div id="results"></div>
+</section>
+
+<section>
+  <details id="foodsBox">
+  <summary class="title"><h2>My foods</h2></summary>
+  <div id="foods"></div>
+  <button type="button" id="newFood" style="width:100%;margin-top:8px">New custom food</button>
+  <form id="foodForm" hidden>
+    <label for="fName">Name</label>
+    <input id="fName" required placeholder="e.g. Iodized potassium salt">
+    <label for="fServing">Serving size in grams (from the label)</label>
+    <input id="fServing" type="number" inputmode="decimal" min="0.001" step="any" required>
+    <span class="muted" style="margin-top:12px">Enter the amounts in one serving.</span>
+    <div id="fMain" class="fields"></div>
+    <details><summary>More nutrients</summary><div id="fMore" class="fields"></div></details>
+    <label class="check"><input type="checkbox" id="fZero"> Count empty calories, macros and tracked nutrients as zero</label>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" style="flex:1">Save food</button>
+      <button type="button" id="fDelete">Delete</button>
+      <button type="button" id="fCancel">Cancel</button>
+    </div>
+  </form>
+  </details>
+</section>
+
+<section>
+  <details id="recipesBox">
+  <summary class="title"><h2>My meals and recipes</h2></summary>
+  <div id="recipes"></div>
+  <button type="button" id="newRecipe" style="width:100%;margin-top:8px">New meal or recipe</button>
+  <div id="editor" hidden>
+    <label for="rName">Name</label>
+    <input id="rName" placeholder="e.g. Overnight oats">
+    <label for="rServings">Number of servings it makes</label>
+    <input id="rServings" type="number" inputmode="decimal" min="0.01" step="any">
+    <h2 style="margin-top:12px">Ingredients</h2>
+    <div id="rItems"></div>
+    <form id="rSearch" class="row" style="margin-top:8px">
+      <input id="rq" type="search" placeholder="Food name or barcode" enterkeyhint="search" aria-label="Ingredient name or barcode">
+      <button>Find</button>
+    </form>
+    <p id="rMsg" class="muted" role="status"></p>
+    <div id="rResults"></div>
+    <div class="row" style="margin-top:12px">
+      <button type="button" id="rSave" class="primary" style="flex:1">Save recipe</button>
+      <button type="button" id="rDelete">Delete</button>
+      <button type="button" id="rCancel">Cancel</button>
+    </div>
+  </div>
+  </details>
+</section>
+
+<section>
+  <h2>Food log</h2>
+  <div id="log"></div>
+</section>
+
+<section>
+  <details>
+  <summary class="title"><h2>Backup and transfer</h2></summary>
+  <div class="row">
+    <button id="expJson" class="primary">Export JSON</button>
+    <button id="expCsv">Export CSV</button>
+    <button id="imp">Import JSON</button>
+  </div>
+  <input type="file" id="file" accept=".json,application/json" hidden>
+  <span class="muted">To move your log: export JSON here, send the file to the other device, then import it there. CSV is for spreadsheets only.</span>
+  <details>
+    <summary>USDA API key</summary>
+    <span class="muted">Without a key the shared DEMO_KEY is used, which allows only about five searches per hour. Get a free key at <a href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noopener">fdc.nal.usda.gov</a>. It is saved only in this browser and is not exported.</span>
+    <div class="row">
+      <input id="key" autocomplete="off" placeholder="Paste key" aria-label="API key">
+      <button id="saveKey">Save</button>
+    </div>
+  </details>
+  </details>
+</section>
+</main>
+
+<dialog id="dlg">
+  <form method="dialog" id="entryForm">
+    <h2 id="dName"></h2>
+    <span class="muted" id="dSource"></span>
+    <label for="portion">Portion</label>
+    <select id="portion"></select>
+    <label for="qty" id="qtyLabel">Grams</label>
+    <input id="qty" type="number" inputmode="decimal" min="0.01" step="any" required>
+    <label for="meal" id="mealLabel">Meal</label>
+    <select id="meal"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select>
+    <div id="preview"></div>
+    <div class="row" style="margin-top:12px">
+      <button class="primary" id="save" value="save" style="flex:1">Save</button>
+      <button type="button" id="del">Delete</button>
+      <button type="button" id="cancel">Cancel</button>
+    </div>
+  </form>
+</dialog>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const MAIN = [['kcal','Calories','kcal'],['protein','Protein','g'],['carbs','Carbs','g'],['fat','Fat','g'],['fiber','Fiber','g']];
+// USDA nutrient ids, in order of preference
+const USDA = {kcal:[1008,2047,2048], protein:[1003], carbs:[1005,1050], fat:[1004,1085], fiber:[1079,2033]};
+
+const TARGETS = ['kcal','protein','carbs','fat'];
+// Tracked minerals and vitamins. Matched by name, so entries already logged are included.
+const EXTRA = [
+  ['potassium','Potassium','mg',/^potassium(, k)?$/i], ['sodium','Sodium','mg',/^sodium(, na)?$/i],
+  ['calcium','Calcium','mg',/^calcium(, ca)?$/i], ['phosphorus','Phosphorus','mg',/^phosphorus(, p)?$/i],
+  ['magnesium','Magnesium','mg',/^magnesium(, mg)?$/i], ['choline','Choline','mg',/^choline(, total)?$/i],
+  ['b12','Vitamin B12','µg',/^vitamin b-?12$/i],
+  ['vitaminA','Vitamin A','µg',/^vitamin a(, rae)?$/i], ['vitaminC','Vitamin C','mg',/^vitamin c(, total ascorbic acid)?$/i],
+  ['sugar','Sugar','g',/^(total sugars|sugar|sugars(, total( including nlea| nlea)?)?)$/i]];
+const IN_GRAMS = {g:1, mg:1e-3, 'µg':1e-6, ug:1e-6};
+function extraPer100(food, [, , unit, re]) {
+  const m = food.micros.find(x => re.test(x.name) && IN_GRAMS[x.unit]);
+  return m ? m.value * IN_GRAMS[m.unit] / IN_GRAMS[unit] : null;
+}
+const isExtra = m => EXTRA.some(x => x[3].test(m.name));
+const plain = name => name.replace(/, (Fe|Zn|Cu|Mn|Se|I|Mo|F)$/, '');
+function extraRows(list) {
+  return EXTRA.map(x => {
+    let sum = 0, known = 0, complete = 0;
+    for (const e of list) {
+      const v = extraPer100(e.food, x);
+      if (v == null) continue;
+      sum += v * e.grams / 100; known++;
+      if (!e.food.partial?.includes(x[0])) complete++;
+    }
+    const partial = complete < list.length;
+    const text = list.length && !known ? '–' : `${partial ? '≥ ' : ''}${fmt(sum)} ${x[2]}`;
+    return [x[1], text, known ? intake(x[1], sum, x[2]) : null, partial];
+  });
+}
+
+// Adult RDA or AI per day (not pregnant or breastfeeding), from Health Canada's Dietary Reference Intake tables.
+// [name pattern, unit, male, female]; a list gives ages 19-30, 31-50, 51-70, 71+.
+// Sodium is the upper limit for reducing chronic disease risk, not an amount to reach.
+const DRI = [
+  [/^potassium(, k)?$/i,'mg',3400,2600], [/^sodium(, na)?$/i,'mg',2300,2300,'max'],
+  [/^calcium(, ca)?$/i,'mg',[1000,1000,1000,1200],[1000,1000,1200,1200]], [/^phosphorus(, p)?$/i,'mg',700,700],
+  [/^magnesium(, mg)?$/i,'mg',[400,420,420,420],[310,320,320,320]], [/^choline(, total)?$/i,'mg',550,425],
+  [/^vitamin b-?12$/i,'µg',2.4,2.4], [/^vitamin a(, rae)?$/i,'µg',900,700],
+  [/^vitamin c(, total ascorbic acid)?$/i,'mg',90,75],
+  [/^vitamin d( \(d2 \+ d3\))?$/i,'µg',[15,15,15,20],[15,15,15,20]],
+  [/^vitamin e( \(alpha-tocopherol\))?$/i,'mg',15,15], [/^vitamin k( \(phylloquinone\))?$/i,'µg',120,90],
+  [/^thiamin$/i,'mg',1.2,1.1], [/^riboflavin$/i,'mg',1.3,1.1], [/^niacin$/i,'mg',16,14],
+  [/^vitamin b-?6$/i,'mg',[1.3,1.3,1.7,1.7],[1.3,1.3,1.5,1.5]], [/^folate(, dfe)?$/i,'µg',400,400],
+  [/^pantothenic acid$/i,'mg',5,5], [/^biotin$/i,'µg',30,30],
+  [/^iron(, fe)?$/i,'mg',8,[18,18,8,8]], [/^zinc(, zn)?$/i,'mg',11,8], [/^copper(, cu)?$/i,'µg',900,900],
+  [/^manganese(, mn)?$/i,'mg',2.3,1.8], [/^selenium(, se)?$/i,'µg',55,55], [/^iodine(, i)?$/i,'µg',150,150],
+  [/^molybdenum(, mo)?$/i,'µg',45,45], [/^fluoride(, f)?$/i,'mg',4,3]];
+const AGES = ['19','31','51','71'];
+
+// Returns null when there is no recommendation or no profile has been chosen.
+function intake(name, sum, unit) {
+  const {sex, age} = readTargets();
+  const row = DRI.find(r => r[0].test(name));
+  if (!row || !sex || !age || !IN_GRAMS[unit]) return null;
+  const value = sex === 'm' ? row[2] : row[3];
+  const goal = Array.isArray(value) ? value[AGES.indexOf(age)] : value;
+  const amount = sum * IN_GRAMS[unit] / IN_GRAMS[row[1]];
+  return {pct: Math.round(amount / goal * 100), goal, unit: row[1], max: row[4] === 'max'};
+}
+
+function readTargets() {
+  try { return JSON.parse(localStorage.getItem('targets')) || {}; } catch { return {}; }
+}
+function fillTargets() {
+  const t = readTargets();
+  TARGETS.forEach(k => $('t-' + k).value = t[k] ?? '');
+  $('t-sex').value = t.sex || '';
+  $('t-age').value = t.age || '';
+}
+
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+const fmt = n => n == null ? '–' : Number(n.toFixed(n >= 100 ? 0 : n >= 1 ? 1 : 3)).toString();
+const localDate = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2,10);
+const say = t => $('msg').textContent = t;
+
+/* ---------- storage (IndexedDB) ---------- */
+let db, entries = [], recipes = [], foods = [];
+const done = tx => new Promise((ok, no) => { tx.oncomplete = ok; tx.onerror = tx.onabort = () => no(tx.error); });
+function openDb() {
+  return new Promise((ok, no) => {
+    const r = indexedDB.open('foodlog', 3);
+    r.onupgradeneeded = () => {
+      for (const name of ['entries','recipes','foods'])
+        if (!r.result.objectStoreNames.contains(name)) r.result.createObjectStore(name, {keyPath:'id'});
+    };
+    r.onblocked = () => say('Close other tabs with this page open, then reload.');
+    r.onsuccess = () => { r.result.onversionchange = () => r.result.close(); ok(r.result); };
+    r.onerror = () => no(r.error);
+  });
+}
+async function write(put = [], remove = [], store = 'entries') {
+  const tx = db.transaction(store, 'readwrite'), s = tx.objectStore(store);
+  put.forEach(e => s.put(e));
+  remove.forEach(id => s.delete(id));
+  await done(tx);
+  await load();
+}
+function readAll(store) {
+  const r = db.transaction(store).objectStore(store).getAll();
+  return new Promise((ok, no) => { r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+}
+async function load() {
+  [entries, recipes, foods] = await Promise.all([readAll('entries'), readAll('recipes'), readAll('foods')]);
+  render();
+  renderRecipes();
+  renderFoods();
+}
+
+/* ---------- food data ---------- */
+// A "food" holds nutrient values per 100 g (or 100 ml).
+async function getJson(url) {
+  let res = await fetch(url);
+  // USDA sometimes rejects a valid request with a random 400, so try again
+  for (let i = 0; res.status === 400 && i < 3; i++) res = await fetch(url);
+  if (res.status === 429) throw new Error('Rate limit reached. Wait, or add your own API key below.');
+  if (res.status === 403) throw new Error('The API key was rejected.');
+  if (!res.ok && res.status !== 404) throw new Error('The food database returned error ' + res.status);
+  return res.json();
+}
+const apiKey = () => localStorage.getItem('usdaKey') || 'DEMO_KEY';
+
+function fromUsda(f) {
+  const list = f.foodNutrients.filter(n => typeof n.value === 'number');
+  const n = {};
+  for (const [k, ids] of Object.entries(USDA)) {
+    const hit = ids.map(id => list.find(x => x.nutrientId === id)).find(Boolean);
+    n[k] = hit ? hit.value : null;
+  }
+  const used = Object.values(USDA).flat().concat(1062); // 1062 = energy in kJ
+  const micros = list.filter(x => !used.includes(x.nutrientId))
+    .map(x => ({name:x.nutrientName, unit:x.unitName.toLowerCase(), value:x.value}));
+  const unit = /^(ml|mlt)$/i.test(f.servingSizeUnit || '') ? 'ml' : 'g';
+  const portions = [];
+  if (f.servingSize > 0 && /^(g|grm|ml|mlt)$/i.test(f.servingSizeUnit || ''))
+    portions.push({label: f.householdServingFullText || 'serving', grams: f.servingSize});
+  for (const m of f.foodMeasures || [])
+    if (m.gramWeight > 0 && m.disseminationText !== 'Quantity not specified')
+      portions.push({label: m.disseminationText, grams: m.gramWeight});
+  return {name: f.description, brand: f.brandName || f.brandOwner || '', source:'USDA ' + f.dataType,
+          sourceId: String(f.fdcId), unit, per100: n, micros, portions};
+}
+
+async function usdaPortions(id) {
+  const d = await getJson(`https://api.nal.usda.gov/fdc/v1/food/${id}?api_key=${encodeURIComponent(apiKey())}`);
+  return (d.foodPortions || []).filter(p => p.gramWeight > 0).map(p => {
+    const unit = p.measureUnit && p.measureUnit.name !== 'undetermined' ? p.measureUnit.name : '';
+    const label = p.portionDescription || [p.amount, unit, p.modifier].filter(Boolean).join(' ');
+    return {label: label || 'portion', grams: p.gramWeight};
+  });
+}
+
+function fromOff(code, p) {
+  const m = p.nutriments || {};
+  const num = k => { const v = m[k + '_100g']; return v === undefined || v === '' || isNaN(v) ? null : Number(v); };
+  const per100 = {kcal:num('energy-kcal'), protein:num('proteins'), carbs:num('carbohydrates'), fat:num('fat'), fiber:num('fiber')};
+  // Open Food Facts gives _100g values in grams
+  const names = {'saturated-fat':'Saturated fat','trans-fat':'Trans fat',cholesterol:'Cholesterol',sugars:'Sugars',sodium:'Sodium',
+    potassium:'Potassium',calcium:'Calcium',iron:'Iron',magnesium:'Magnesium',zinc:'Zinc',phosphorus:'Phosphorus',
+    'vitamin-a':'Vitamin A','vitamin-c':'Vitamin C','vitamin-d':'Vitamin D','vitamin-e':'Vitamin E','vitamin-b6':'Vitamin B6','vitamin-b12':'Vitamin B12',choline:'Choline',
+    'vitamin-k':'Vitamin K','vitamin-b1':'Thiamin','vitamin-b2':'Riboflavin','vitamin-pp':'Niacin','vitamin-b9':'Folate',
+    'pantothenic-acid':'Pantothenic acid',biotin:'Biotin',copper:'Copper',manganese:'Manganese',selenium:'Selenium',iodine:'Iodine'};
+  const micros = [];
+  for (const [k, name] of Object.entries(names)) {
+    const v = num(k);
+    if (v === null) continue;
+    const [mult, unit] = v === 0 || v >= 1 ? [1,'g'] : v >= 0.001 ? [1000,'mg'] : [1e6,'µg'];
+    micros.push({name, unit, value: v * mult});
+  }
+  const unit = p.serving_quantity_unit === 'ml' ? 'ml' : 'g';
+  const portions = Number(p.serving_quantity) > 0 ? [{label: p.serving_size || 'serving', grams: Number(p.serving_quantity)}] : [];
+  return {name: p.product_name || 'Product ' + code, brand: p.brands || '', source:'Open Food Facts', sourceId: code, unit, per100, micros, portions};
+}
+
+const summary = f => `${fmt(f.per100.kcal)} kcal · P ${fmt(f.per100.protein)} · C ${fmt(f.per100.carbs)} · F ${fmt(f.per100.fat)} · Fiber ${fmt(f.per100.fiber)} per 100 ${f.unit}`;
+
+function showFoods(foods, box = $('results'), pick = openDialog) {
+  box.replaceChildren(...foods.map(f => foodButton(f, pick)));
+}
+// a list that starts collapsed
+function foldedList(title, list, pick) {
+  return list.length ? [el('details', {}, el('summary', {textContent:`${title} (${list.length})`}), ...list.map(f => foodButton(f, pick)))] : [];
+}
+function foodButton(f, pick) {
+  return el('button', {type:'button', className:'item', onclick: () => pick(f)},
+    f.name, el('small', {textContent: [f.brand, f.source].filter(Boolean).join(' · ')}), el('small', {textContent: summary(f)}));
+}
+
+function showRecent(box, pick) {
+  const seen = new Map();
+  entries.filter(e => !['Recipe','Custom'].includes(e.food.source)).sort((a,b) => b.added - a.added).forEach(e => {
+    const k = e.food.source + e.food.sourceId;
+    if (!seen.has(k)) seen.set(k, e.food);
+  });
+  (box || $('results')).replaceChildren(...foldedList('Recent foods', [...seen.values()].slice(0, 6), pick || openDialog));
+}
+
+// Each results area keeps its own request number so a slow reply cannot replace a newer one.
+const requests = new Map();
+async function lookup(query, work, box = $('results'), msg = $('msg'), pick = openDialog) {
+  const mine = (requests.get(box) || 0) + 1;
+  requests.set(box, mine);
+  msg.textContent = 'Searching…';
+  const own = matchFoods(query);
+  showFoods(own, box, pick);
+  try {
+    const {foods: found, note} = await work();
+    if (requests.get(box) !== mine) return;
+    msg.textContent = own.length || found.length ? note || '' : 'Nothing found.';
+    showFoods([...own, ...found], box, pick);
+  } catch (err) {
+    if (requests.get(box) === mine) msg.textContent = err instanceof TypeError ? 'Could not reach the food database. Check your connection.' : err.message;
+  }
+}
+
+async function searchFoods(q) {
+  const search = async types => {
+    const p = new URLSearchParams({api_key: apiKey(), query: q, pageSize: 15, dataType: types});
+    return (await getJson('https://api.nal.usda.gov/fdc/v1/foods/search?' + p)).foods || [];
+  };
+  // generic foods first, then branded
+  const results = await Promise.allSettled([search('Foundation,SR Legacy,Survey (FNDDS)'), search('Branded')]);
+  const ok = results.filter(r => r.status === 'fulfilled');
+  if (!ok.length) throw results[0].reason;
+  return {foods: ok.flatMap(r => r.value).map(fromUsda),
+          note: ok.length < results.length ? 'Some results could not be loaded. Search again for the full list.' : ''};
+}
+
+async function barcodeFoods(code) {
+  const d = await getJson(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,brands,nutriments,serving_size,serving_quantity,serving_quantity_unit`);
+  return {foods: d.status === 1 ? [fromOff(code, d.product)] : []};
+}
+
+$('search').onsubmit = ev => {
+  ev.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('q').blur();
+  lookup(q, () => searchFoods(q));
+};
+
+$('barcode').onsubmit = ev => {
+  ev.preventDefault();
+  const code = $('code').value.replace(/\D/g, '');
+  if (!code) return;
+  $('code').blur();
+  lookup('', () => barcodeFoods(code));
+};
+
+/* ---------- custom foods ---------- */
+// [key, label, unit]; other nutrients use the label as their key
+const BASIC = [...MAIN, ...EXTRA.map(x => x.slice(0,3))];
+const OTHER = [['Iodine','µg'],['Iron','mg'],['Zinc','mg'],['Selenium','µg'],['Copper','µg'],['Manganese','mg'],['Vitamin D','µg'],
+  ['Vitamin E','mg'],['Vitamin K','µg'],['Thiamin','mg'],['Riboflavin','mg'],['Niacin','mg'],['Vitamin B6','mg'],['Folate','µg'],
+  ['Pantothenic acid','mg'],['Biotin','µg'],['Molybdenum','µg'],['Fluoride','mg'],['Saturated fat','g'],['Trans fat','g'],['Cholesterol','mg']]
+  .map(([name, unit]) => [name, name, unit]);
+const FIELDS = [...BASIC, ...OTHER];
+const ON_TOP = ['kcal','protein','carbs','fat','fiber','potassium','sodium','Iodine'];
+
+// Turn a saved custom food (amounts per serving) into the per-100 g shape used everywhere else.
+function customFood(r) {
+  const per = v => v * 100 / r.serving;
+  const value = key => r.values[key] != null ? per(r.values[key]) : r.zero ? 0 : null;
+  const per100 = Object.fromEntries(MAIN.map(([k]) => [k, value(k)]));
+  const micros = [
+    ...EXTRA.map(([key, name, unit]) => ({name, unit, value: value(key)})),
+    ...OTHER.map(([key, name, unit]) => ({name, unit, value: r.values[key] != null ? per(r.values[key]) : null}))
+  ].filter(m => m.value != null);
+  return {name: r.name, brand:'', source:'Custom', sourceId: r.id, unit:'g', per100, micros, portions: [{label:'serving', grams: r.serving}]};
+}
+
+function matchFoods(query) {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length ? foods.filter(r => words.every(w => r.name.toLowerCase().includes(w))).map(customFood) : [];
+}
+
+for (const [key, label, unit] of FIELDS) {
+  const input = el('input', {id:'f-' + key, type:'number', inputMode:'decimal', min:'0', step:'any'});
+  $(ON_TOP.includes(key) ? 'fMain' : 'fMore').append(el('div', {}, el('label', {htmlFor: input.id, textContent:`${label} (${unit})`}), input));
+}
+
+let editingFood = ''; // id of the custom food being edited
+
+function renderFoods() {
+  const list = [...foods].sort((a,b) => a.name.localeCompare(b.name));
+  $('foods').replaceChildren(...(list.length ? list.map(r => el('div', {className:'row ing'},
+    foodButton(customFood(r), openDialog),
+    el('button', {type:'button', textContent:'Edit', onclick: () => editFood(r)})))
+    : [el('span', {className:'muted', textContent:'Add things the databases lack, using the values on the package label.'})]));
+}
+
+function editFood(r) {
+  editingFood = r ? r.id : '';
+  $('foodForm').reset();
+  if (r) {
+    $('fName').value = r.name;
+    $('fServing').value = r.serving;
+    $('fZero').checked = r.zero;
+    for (const [key] of FIELDS) $('f-' + key).value = r.values[key] ?? '';
+  }
+  $('fDelete').hidden = !r;
+  $('foodForm').hidden = false;
+  $('foods').hidden = $('newFood').hidden = true;
+  $('foodForm').scrollIntoView({block:'start'});
+}
+
+function closeFoodForm() {
+  $('foodForm').hidden = true;
+  $('foods').hidden = $('newFood').hidden = false;
+}
+
+$('newFood').onclick = () => editFood();
+$('fCancel').onclick = closeFoodForm;
+$('foodForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const name = $('fName').value.trim(), serving = Number($('fServing').value);
+  if (!name || !(serving > 0)) return alert('Give the food a name and a serving size.');
+  const values = {};
+  for (const [key] of FIELDS) if ($('f-' + key).value !== '') values[key] = Number($('f-' + key).value);
+  try {
+    await write([{id: editingFood || newId(), name, serving, values, zero: $('fZero').checked, updated: Date.now()}], [], 'foods');
+    closeFoodForm();
+    // show the new food in an open recipe
+    if (draft) showPicker();
+    navigator.storage?.persist?.();
+  } catch (e) { alert('Could not save: ' + e.message); }
+};
+$('fDelete').onclick = async () => {
+  if (!confirm('Delete this food? Your log and saved recipes keep their copy.')) return;
+  await write([], [editingFood], 'foods');
+  closeFoodForm();
+};
+
+/* ---------- meals and recipes ---------- */
+const round2 = n => Math.round(n * 100) / 100;
+
+// Combine ingredients into one food, so a recipe logs like any other food.
+// "partial" lists nutrients that at least one ingredient has no data for.
+function recipeFood(r) {
+  const grams = r.items.reduce((sum, i) => sum + i.grams, 0);
+  const partial = [], per100 = {}, micros = [];
+  const combine = (key, get) => {
+    let sum = 0, known = 0;
+    for (const i of r.items) {
+      const v = get(i.food);
+      if (v != null) { sum += v * i.grams / 100; known++; }
+      if (v == null || i.food.partial?.includes(key)) partial.push(key);
+    }
+    return known ? sum / grams * 100 : null;
+  };
+  for (const [k] of MAIN) per100[k] = combine(k, f => f.per100[k]);
+  for (const x of EXTRA) {
+    const value = combine(x[0], f => extraPer100(f, x));
+    if (value != null) micros.push({name: x[1], unit: x[2], value});
+  }
+  // other nutrients: USDA says "Iron, Fe" where Open Food Facts says "Iron"
+  const others = new Map();
+  for (const i of r.items) for (const m of i.food.micros)
+    if (!isExtra(m) && !others.has(plain(m.name))) others.set(plain(m.name), m.unit);
+  for (const [name, unit] of others) {
+    const value = combine(name, f => {
+      const m = f.micros.find(m => plain(m.name) === name && (m.unit === unit || IN_GRAMS[m.unit] && IN_GRAMS[unit]));
+      return !m ? null : m.unit === unit ? m.value : m.value * IN_GRAMS[m.unit] / IN_GRAMS[unit];
+    });
+    if (value != null) micros.push({name, unit, value});
+  }
+  const serving = grams / r.servings;
+  return {name: r.name, brand:'', source:'Recipe', sourceId: r.id, unit:'g', per100, micros, partial: [...new Set(partial)],
+          portions: [{label:'serving', grams: serving}, ...(r.servings === 1 ? [] : [{label:'whole recipe', grams}])]};
+}
+
+let draft = null; // the recipe being edited
+
+function renderRecipes() {
+  const list = [...recipes].sort((a,b) => a.name.localeCompare(b.name));
+  $('recipes').replaceChildren(...(list.length ? list.map(r => {
+    const f = recipeFood(r), x = f.portions[0].grams / 100;
+    const v = k => f.per100[k] == null ? '–' : (f.partial.includes(k) ? '≥' : '') + fmt(f.per100[k] * x);
+    return el('div', {className:'row ing'},
+      el('button', {type:'button', className:'item', onclick: () => openDialog(f)}, r.name,
+        el('small', {textContent:`Per serving: ${v('kcal')} kcal · P ${v('protein')} · C ${v('carbs')} · F ${v('fat')} · Fiber ${v('fiber')}`})),
+      el('button', {type:'button', textContent:'Edit', onclick: () => editRecipe(r)}));
+  }) : [el('span', {className:'muted', textContent:'No saved recipes yet. Create one here, or use "Save as recipe" on a meal in your food log.'})]));
+}
+
+function renderItems() {
+  $('rItems').replaceChildren(...(draft.items.length ? draft.items.map((item, n) => {
+    const input = el('input', {type:'number', inputMode:'decimal', min:'0.01', step:'any', value: item.grams, ariaLabel:`${item.food.unit} of ${item.food.name}`});
+    input.oninput = () => item.grams = Number(input.value) || 0;
+    return el('div', {className:'row ing'}, el('span', {textContent: item.food.name}), input, item.food.unit,
+      el('button', {type:'button', textContent:'Remove', onclick: () => { draft.items.splice(n, 1); renderItems(); }}));
+  }) : [el('span', {className:'muted', textContent:'No ingredients yet.'})]));
+}
+
+function editRecipe(r) {
+  // work on a copy so Cancel leaves the saved recipe alone
+  draft = r ? {...r, items: r.items.map(i => ({...i}))} : {id:'', name:'', servings:1, items:[]};
+  $('rName').value = draft.name;
+  $('rServings').value = draft.servings;
+  $('rq').value = $('rMsg').textContent = '';
+  $('rDelete').hidden = !draft.id;
+  $('editor').hidden = false;
+  $('recipes').hidden = $('newRecipe').hidden = true;
+  renderItems();
+  showPicker();
+  $('recipesBox').open = true;
+  $('editor').scrollIntoView({block:'start'});
+}
+
+function closeEditor() {
+  draft = null;
+  requests.set($('rResults'), (requests.get($('rResults')) || 0) + 1);
+  $('editor').hidden = true;
+  $('recipes').hidden = $('newRecipe').hidden = false;
+}
+
+function showPicker() {
+  showRecent($('rResults'), addIngredient);
+  $('rResults').prepend(...foldedList('My foods', foods.map(customFood), addIngredient));
+}
+
+const addIngredient = food => openDialog(food, null, item => { draft.items.push(item); renderItems(); });
+
+$('newRecipe').onclick = () => editRecipe();
+$('rCancel').onclick = closeEditor;
+$('rSearch').onsubmit = ev => {
+  ev.preventDefault();
+  const q = $('rq').value.trim();
+  if (!q) return;
+  $('rq').blur();
+  lookup(q, () => /^\d{8,14}$/.test(q) ? barcodeFoods(q) : searchFoods(q), $('rResults'), $('rMsg'), addIngredient);
+};
+$('rSave').onclick = async () => {
+  const name = $('rName').value.trim(), servings = Number($('rServings').value);
+  if (!name) return alert('Give the recipe a name.');
+  if (!(servings > 0)) return alert('Enter how many servings it makes.');
+  if (!draft.items.length) return alert('Add at least one ingredient.');
+  if (!draft.items.every(i => i.grams > 0)) return alert('Every ingredient needs an amount.');
+  try {
+    await write([{id: draft.id || newId(), name, servings, items: draft.items, updated: Date.now()}], [], 'recipes');
+    closeEditor();
+    navigator.storage?.persist?.();
+  } catch (e) { alert('Could not save: ' + e.message); }
+};
+$('rDelete').onclick = async () => {
+  if (!confirm('Delete this recipe? Food already logged stays in your log.')) return;
+  await write([], [draft.id], 'recipes');
+  closeEditor();
+};
+
+/* ---------- add / edit dialog ---------- */
+let current; // {food, entry?, pick?}
+const grams = () => (Number($('qty').value) || 0) * Number($('portion').value || 1);
+
+function fillPortions(food, selected) {
+  $('portion').replaceChildren(el('option', {value:1, textContent: food.unit === 'ml' ? 'millilitres' : 'grams'}),
+    ...food.portions.map(p => el('option', {value:p.grams, textContent:`${p.label} (${fmt(p.grams)} ${food.unit})`})));
+  if (selected) $('portion').selectedIndex = selected;
+  $('qtyLabel').textContent = $('portion').selectedIndex ? 'Number of portions' : 'Amount in ' + food.unit;
+}
+
+function nutrientTable(rows) {
+  return el('table', {}, ...rows.map(([a,b]) => el('tr', {}, el('td', {textContent:a}), el('td', {textContent:b}))));
+}
+
+function updatePreview() {
+  const f = current.food, x = grams() / 100;
+  const scale = v => v == null ? null : v * x;
+  $('preview').replaceChildren(
+    el('p', {className:'muted', textContent:`Total: ${fmt(grams())} ${f.unit}`}),
+    nutrientTable([...MAIN.map(([k,name,u]) => [name, `${fmt(scale(f.per100[k]))} ${u}`]),
+      ...EXTRA.map(e => [e[1], `${fmt(scale(extraPer100(f, e)))} ${e[2]}`])]),
+    el('details', {}, el('summary', {textContent:`Other nutrients (${f.micros.filter(m => !isExtra(m)).length})`}),
+      nutrientTable(f.micros.filter(m => !isExtra(m)).map(m => [m.name, `${fmt(m.value * x)} ${m.unit}`]))));
+}
+
+function openDialog(food, entry, pick) {
+  current = {food, entry, pick};
+  $('meal').hidden = $('mealLabel').hidden = !!pick;
+  $('save').textContent = pick ? 'Add ingredient' : 'Save';
+  $('dName').textContent = food.name;
+  $('dSource').textContent = [food.brand, food.source].filter(Boolean).join(' · ');
+  fillPortions(food);
+  $('qty').value = entry ? entry.grams : 100;
+  if (!entry && food.portions.length) { fillPortions(food, 1); $('qty').value = 1; }
+  if (entry) $('meal').value = entry.meal;
+  $('del').hidden = !entry;
+  updatePreview();
+  $('dlg').showModal();
+  // SR Legacy search results have no portion sizes, so fetch them
+  if (!food.portions.length && food.source === 'USDA SR Legacy') {
+    const opened = current;
+    usdaPortions(food.sourceId).then(list => {
+      if (current !== opened) return;
+      food.portions = list;
+      const amount = $('qty').value;
+      fillPortions(food);
+      $('qty').value = amount;
+    }).catch(() => {}); // grams still work
+  }
+}
+
+$('portion').onchange = () => {
+  const i = $('portion').selectedIndex;
+  $('qtyLabel').textContent = i ? 'Number of portions' : 'Amount in ' + current.food.unit;
+  $('qty').value = i ? 1 : 100;
+  updatePreview();
+};
+$('qty').oninput = updatePreview;
+$('cancel').onclick = () => $('dlg').close();
+$('del').onclick = async () => {
+  if (!confirm('Delete this entry?')) return;
+  await write([], [current.entry.id]);
+  $('dlg').close();
+};
+$('entryForm').onsubmit = async ev => {
+  ev.preventDefault();
+  const {food, entry, pick} = current;
+  const g = grams();
+  if (!(g > 0)) return;
+  if (pick) {
+    pick({food, grams: round2(g)});
+    $('dlg').close();
+    return;
+  }
+  const saved = {id: entry ? entry.id : newId(), date: entry ? entry.date : $('date').value,
+    meal: $('meal').value, grams: Math.round(g * 100) / 100, added: entry ? entry.added : Date.now(), updated: Date.now(), food};
+  try {
+    await write([saved]);
+    $('dlg').close();
+    say(food.source === 'Recipe' ? '' : 'Saved.');
+    $('q').value = $('code').value = '';
+    showRecent();
+    navigator.storage?.persist?.();
+  } catch (e) { alert('Could not save: ' + e.message); }
+};
+
+/* ---------- display ---------- */
+function total(list, key) {
+  let sum = 0, missing = false;
+  for (const e of list) {
+    const v = e.food.per100[key];
+    if (v != null) sum += v * e.grams / 100;
+    if (v == null || e.food.partial?.includes(key)) missing = true;
+  }
+  return {sum, missing};
+}
+
+function render() {
+  const day = entries.filter(e => e.date === $('date').value).sort((a,b) => a.added - b.added);
+  const t = MAIN.map(([k,name,u]) => ({name, u, ...total(day, k)}));
+  const show = x => (x.missing ? '≥' : '') + Math.round(x.sum * 10) / 10;
+
+  const micros = new Map();
+  for (const e of day) for (const m of e.food.micros.filter(m => !isExtra(m))) {
+    const unit = m.unit === 'ug' ? 'µg' : m.unit;
+    const k = plain(m.name) + '|' + unit;
+    const r = micros.get(k) || {name:plain(m.name), unit, sum:0, count:0};
+    r.sum += m.value * e.grams / 100;
+    if (!e.food.partial?.includes(m.name)) r.count++;
+    micros.set(k, r);
+  }
+  const wasOpen = $('totals').querySelector('details')?.open;
+  const targets = readTargets();
+  // progress bar and remaining amount for a total that has a target
+  const progress = (x, key, unit, cls) => {
+    const goal = targets[key];
+    if (!goal) return [];
+    const left = Math.round((goal - x.sum) * 10) / 10;
+    const fill = el('i');
+    fill.style.width = Math.min(100, x.sum / goal * 100) + '%';
+    return [el('div', {className:'bar'}, fill),
+      el('span', {className:cls, textContent: `${Math.abs(left)}${unit} ${left < 0 ? 'over' : 'left'}`})];
+  };
+  const of = key => targets[key] ? ` / ${targets[key]}` : '';
+  const tile = (x, key, unit) => el('div', {className:'macro'},
+    el('div', {className:'num'}, String(show(x)), el('small', {textContent: of(key) + unit})),
+    el('small', {textContent: unit ? x.name : x.name + ' (g)'}), ...progress(x, key, ' g', 'left'));
+  // sodium and sugar are listed under "Other nutrients" instead of having tiles
+  const extras = extraRows(day), offTile = ['Sodium','Sugar'];
+  const offTileRows = day.length ? extras.filter(x => offTile.includes(x[0])).map(([name, value, r]) =>
+    [name, value + (r ? ` (${r.pct}% of ${r.goal} ${r.unit}${r.max ? ' max' : ''})` : '')]) : [];
+  $('totals').replaceChildren(
+    el('div', {className:'top'},
+      el('div', {},
+        el('div', {className:'kcal'}, show(t[0]), el('small', {textContent: of('kcal') + ' kcal'})),
+        ...progress(t[0], 'kcal', ' kcal', 'kcalLeft')),
+      tile(t[4], 'fiber', ' g')),
+    el('div', {className:'macros'}, ...t.slice(1,4).map((x,i) => tile(x, MAIN[i+1][0], ''))),
+    el('div', {className:'minerals'}, ...extras.filter(x => !offTile.includes(x[0])).map(([name, value, r, partial]) => {
+      const tile = el('div', {className:'mineral'}, value, el('small', {textContent:name}));
+      if (r) {
+        const fill = el('i');
+        fill.style.width = Math.min(100, r.pct) + '%';
+        if (r.max && r.pct > 100) fill.style.background = '#c0392b';
+        tile.append(el('small', {textContent:`${partial ? '≥' : ''}${r.pct}% of ${r.goal}${r.max ? ' max' : ''}`}),
+          el('div', {className:'bar'}, fill));
+      }
+      return tile;
+    })),
+    ...(targets.sex && targets.age ? [] : [el('span', {className:'muted', textContent:'Choose sex and age under Daily targets to see recommended daily amounts.'})]),
+    el('details', {open: !!wasOpen}, el('summary', {textContent:'Other nutrients'}),
+      ...(targets.sex && targets.age ? [el('span', {className:'muted', textContent:'Percentages compare with the adult daily recommendation (RDA or AI) in the unit shown.'})] : []),
+      ...(day.length ? [el('span', {className:'muted', textContent:'≥ means some foods have no data for that value, and – means none do.'})] : []),
+      el('span', {className:'muted', textContent:'* not reported for every food, so the true total may be higher.'}),
+      nutrientTable([...offTileRows, ...[...micros.values()].sort((a,b) => a.name.localeCompare(b.name))
+        .map(r => {
+          const i = intake(r.name, r.sum, r.unit);
+          return [r.name + (r.count < day.length ? ' *' : ''),
+            `${fmt(r.sum)} ${r.unit}${i ? ` (${i.pct}% of ${i.goal} ${i.unit})` : ''}`];
+        })])));
+
+  const out = [];
+  for (const meal of ['Breakfast','Lunch','Dinner','Snack']) {
+    const list = day.filter(e => e.meal === meal);
+    if (!list.length) continue;
+    out.push(el('div', {className:'row', style:'margin-top:12px'},
+      el('h2', {style:'flex:1;margin:0', textContent:`${meal} · ${show(total(list,'kcal'))} kcal`}),
+      el('button', {type:'button', textContent:'Save as recipe', onclick: () => {
+        if (draft && !confirm('Discard the recipe you are editing?')) return;
+        editRecipe();
+        draft.items = list.map(e => ({food: e.food, grams: e.grams}));
+        renderItems();
+      }})));
+    for (const e of list) {
+      const v = k => e.food.per100[k] == null ? '–' : fmt(e.food.per100[k] * e.grams / 100);
+      out.push(el('button', {type:'button', className:'item', onclick: () => openDialog(e.food, e)},
+        e.food.name,
+        el('small', {textContent:`${fmt(e.grams)} ${e.food.unit} · ${v('kcal')} kcal · P ${v('protein')} · C ${v('carbs')} · F ${v('fat')} · Fiber ${v('fiber')}`})));
+    }
+  }
+  $('log').replaceChildren(...(out.length ? out : [el('span', {className:'muted', textContent:'Nothing logged for this day.'})]));
+}
+
+/* ---------- export / import ---------- */
+function download(name, type, text) {
+  const a = el('a', {href: URL.createObjectURL(new Blob([text], {type})), download: name});
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+}
+
+function toCsv() {
+  const keys = [...new Set(entries.flatMap(e => e.food.micros.map(m => `${m.name} (${m.unit})`)))].sort();
+  const cell = v => {
+    let s = v == null ? '' : String(v);
+    if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // stop spreadsheet formulas
+    return `"${s.replace(/"/g, '""')}"`;
+  };
+  const round = v => v == null ? null : Math.round(v * 10000) / 10000;
+  const rows = [['date','meal','food','brand','amount','unit', ...MAIN.map(([,n,u]) => `${n} (${u})`), ...keys]];
+  for (const e of [...entries].sort((a,b) => a.date.localeCompare(b.date) || a.added - b.added)) {
+    const x = e.grams / 100, f = e.food;
+    const micro = new Map(f.micros.map(m => [`${m.name} (${m.unit})`, m.value * x]));
+    rows.push([e.date, e.meal, f.name, f.brand, e.grams, f.unit,
+      ...MAIN.map(([k]) => round(f.per100[k] == null ? null : f.per100[k] * x)), ...keys.map(k => round(micro.get(k)))]);
+  }
+  return '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
+}
+
+$('expJson').onclick = () => download(`food-log-${localDate(new Date())}.json`, 'application/json',
+  JSON.stringify({app:'foodlog', version:1, targets:readTargets(), entries, recipes, foods}));
+$('expCsv').onclick = () => download(`food-log-${localDate(new Date())}.csv`, 'text/csv', toCsv());
+$('imp').onclick = () => $('file').click();
+
+function validFood(f) {
+  const num = v => v === null || Number.isFinite(v);
+  return f && typeof f.name === 'string' && f.per100 && MAIN.every(([k]) => num(f.per100[k])) &&
+    Array.isArray(f.micros) && f.micros.every(m => m && typeof m.name === 'string' && Number.isFinite(m.value)) &&
+    Array.isArray(f.portions) && (f.partial === undefined || Array.isArray(f.partial));
+}
+function valid(e) {
+  return e && typeof e.id === 'string' && /^\d{4}-\d\d-\d\d$/.test(e.date) && typeof e.meal === 'string' &&
+    Number.isFinite(e.grams) && e.grams > 0 && Number.isFinite(e.added) && Number.isFinite(e.updated) && validFood(e.food);
+}
+function validRecipe(r) {
+  return r && typeof r.id === 'string' && typeof r.name === 'string' && r.servings > 0 && Number.isFinite(r.updated) &&
+    Array.isArray(r.items) && r.items.length > 0 && r.items.every(i => i && i.grams > 0 && validFood(i.food));
+}
+
+function validCustom(r) {
+  return r && typeof r.id === 'string' && typeof r.name === 'string' && r.serving > 0 && Number.isFinite(r.updated) &&
+    r.values && typeof r.values === 'object' && Object.values(r.values).every(v => Number.isFinite(v) && v >= 0);
+}
+
+// Merge: add new entries; for matching ids keep the most recently edited one.
+async function importText(text) {
+  const data = JSON.parse(text);
+  const incoming = data.recipes || [], custom = data.foods || [];
+  if (data.app !== 'foodlog' || !Array.isArray(data.entries) || !data.entries.every(valid) ||
+      !Array.isArray(incoming) || !incoming.every(validRecipe) || !Array.isArray(custom) || !custom.every(validCustom))
+    throw new Error('This is not a valid food log export.');
+  const have = new Map(entries.map(e => [e.id, e.updated]));
+  const changed = data.entries.filter(e => !have.has(e.id) || e.updated > have.get(e.id));
+  const t = data.targets;
+  if (t && Number.isFinite(t.updated) && t.updated > (readTargets().updated || 0)) {
+    const clean = {updated: t.updated};
+    TARGETS.forEach(k => { if (Number.isFinite(t[k]) && t[k] > 0) clean[k] = t[k]; });
+    if (['f','m'].includes(t.sex)) clean.sex = t.sex;
+    if (AGES.includes(t.age)) clean.age = t.age;
+    localStorage.setItem('targets', JSON.stringify(clean));
+    fillTargets();
+  }
+  await write(changed);
+  const saved = new Map(recipes.map(r => [r.id, r.updated]));
+  const newer = incoming.filter(r => !saved.has(r.id) || r.updated > saved.get(r.id));
+  await write(newer, [], 'recipes');
+  const mine = new Map(foods.map(r => [r.id, r.updated]));
+  const added = custom.filter(r => !mine.has(r.id) || r.updated > mine.get(r.id));
+  await write(added, [], 'foods');
+  return {entries: changed.length, recipes: newer.length, foods: added.length};
+}
+$('file').onchange = async () => {
+  const f = $('file').files[0];
+  if (!f) return;
+  try { const n = await importText(await f.text());
+    alert(`Imported ${n.entries} new or updated entries, ${n.recipes} recipes and ${n.foods} custom foods.`); }
+  catch (e) { alert('Import failed: ' + e.message); }
+  $('file').value = '';
+};
+
+$('targetForm').onsubmit = ev => {
+  ev.preventDefault();
+  const t = {updated: Date.now()};
+  TARGETS.forEach(k => { const v = Number($('t-' + k).value); if (v > 0) t[k] = v; });
+  t.sex = $('t-sex').value;
+  t.age = $('t-age').value;
+  localStorage.setItem('targets', JSON.stringify(t));
+  $('targetBox').open = false;
+  render();
+};
+
+$('saveKey').onclick = () => {
+  const k = $('key').value.trim();
+  if (k) localStorage.setItem('usdaKey', k); else localStorage.removeItem('usdaKey');
+  alert(k ? 'Key saved.' : 'Key removed.');
+};
+
+/* ---------- start ---------- */
+function shift(days) {
+  const d = new Date($('date').value + 'T12:00');
+  d.setDate(d.getDate() + days);
+  $('date').value = localDate(d);
+  render();
+}
+$('prev').onclick = () => shift(-1);
+$('next').onclick = () => shift(1);
+$('date').onchange = () => { if (!$('date').value) $('date').value = localDate(new Date()); render(); };
+$('date').value = localDate(new Date());
+$('key').value = localStorage.getItem('usdaKey') || '';
+fillTargets();
+openDb().then(async d => { db = d; await load(); showRecent(); })
+  .catch(() => say('This browser blocked storage, so the log cannot be saved.'));
+</script>
+</body>
+</html>
