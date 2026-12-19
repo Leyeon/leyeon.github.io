@@ -53,6 +53,10 @@ label{display:block;font-size:.85rem;color:var(--muted);margin-top:8px}
 .dates{flex-wrap:nowrap;gap:4px}
 .dates input{padding:8px 6px}
 .dates button{padding:8px 10px;flex:none}
+label.pickRow{display:flex;gap:8px;align-items:center;margin:0;min-height:40px;font-size:.9rem;color:var(--text);border-bottom:1px solid var(--line)}
+label.pickRow input{width:22px;min-height:22px;flex:none;accent-color:var(--accent)}
+label.pickRow span:first-of-type{flex:1}
+label.pickRow span:last-of-type{text-align:right}
 .ing{margin-top:8px}
 .fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 8px;align-items:end}
 label.check{display:flex;gap:8px;align-items:center;margin-top:12px}
@@ -219,7 +223,26 @@ function extraPer100(food, [, , unit, re]) {
   return m ? m.value * IN_GRAMS[m.unit] / IN_GRAMS[unit] : null;
 }
 const isExtra = m => EXTRA.some(x => x[3].test(m.name));
-const plain = name => name.replace(/, (Fe|Zn|Cu|Mn|Se|I|Mo|F)$/, '');
+// USDA names that differ from the shorter names used elsewhere
+const ALIASES = {'Vitamin D (D2 + D3)':'Vitamin D', 'Vitamin E (alpha-tocopherol)':'Vitamin E', 'Vitamin K (phylloquinone)':'Vitamin K',
+  'Vitamin B-6':'Vitamin B6', 'Folate, DFE':'Folate', 'Fatty acids, total saturated':'Saturated fat', 'Fatty acids, total trans':'Trans fat'};
+const plain = name => ALIASES[name] || name.replace(/, (Fe|Zn|Cu|Mn|Se|I|Mo|F)$/, '');
+
+// which nutrients have a tile on the main display
+const defaultTiles = () => EXTRA.map(x => x[1]).filter(name => name !== 'Sugar');
+function readTiles() {
+  try {
+    const t = JSON.parse(localStorage.getItem('tiles'));
+    if (t && Array.isArray(t.keys)) return t;
+  } catch {}
+  return {keys: defaultTiles(), updated: 0};
+}
+function setTile(key, on) {
+  const keys = readTiles().keys.filter(k => k !== key);
+  if (on) keys.push(key);
+  localStorage.setItem('tiles', JSON.stringify({keys, updated: Date.now()}));
+  render();
+}
 function extraRows(list) {
   return EXTRA.map(x => {
     let sum = 0, known = 0, complete = 0;
@@ -768,7 +791,7 @@ function render() {
     const k = plain(m.name) + '|' + unit;
     const r = micros.get(k) || {name:plain(m.name), unit, sum:0, count:0};
     r.sum += m.value * e.grams / 100;
-    if (!e.food.partial?.includes(m.name)) r.count++;
+    if (!e.food.partial?.includes(m.name) && !e.food.partial?.includes(r.name)) r.count++;
     micros.set(k, r);
   }
   const wasOpen = $('totals').querySelector('details')?.open;
@@ -787,10 +810,23 @@ function render() {
   const tile = (x, key, unit) => el('div', {className:'macro'},
     el('div', {className:'num'}, String(show(x)), el('small', {textContent: of(key) + unit})),
     el('small', {textContent: unit ? x.name : x.name + ' (g)'}), ...progress(x, key, ' g', 'left'));
-  // sugar is listed under "Other nutrients" instead of having a tile
-  const extras = extraRows(day), offTile = ['Sugar'];
-  const offTileRows = day.length ? extras.filter(x => offTile.includes(x[0])).map(([name, value, r]) =>
-    [name, value + (r ? ` (${r.pct}% of ${r.goal} ${r.unit}${r.max ? ' max' : ''})` : '')]) : [];
+  // Every nutrient gets a row; the ticked ones are also shown as tiles.
+  const rows = extraRows(day).map(([name, value, r, partial]) => ({key:name, name, value, r, partial}));
+  const others = new Map(OTHER.map(([name,, unit]) => [`${name}|${unit}`, {name, unit, sum:0, count:0}]));
+  for (const [key, m] of micros) others.set(key, m);
+  const selected = readTiles().keys;
+  for (const key of selected) // keep a ticked nutrient visible on days without data for it
+    if (key.includes('|') && !others.has(key)) {
+      const [name, unit] = key.split('|');
+      others.set(key, {name, unit, sum:0, count:0});
+    }
+  for (const [key, m] of [...others].sort((a,b) => a[1].name.localeCompare(b[1].name))) {
+    const partial = m.count < day.length;
+    rows.push({key, name: m.name, partial,
+      value: day.length && !m.count ? '–' : `${partial ? '≥ ' : ''}${fmt(m.sum)} ${m.unit}`,
+      r: m.count ? intake(m.name, m.sum, m.unit) : null});
+  }
+  const percent = x => `${x.partial ? '≥' : ''}${x.r.pct}% of ${x.r.goal}${x.r.max ? ' max' : ''}`;
   $('totals').replaceChildren(
     el('div', {className:'top'},
       el('div', {},
@@ -798,7 +834,7 @@ function render() {
         ...progress(t[0], 'kcal', ' kcal', 'kcalLeft')),
       tile(t[4], 'fiber', ' g')),
     el('div', {className:'macros'}, ...t.slice(1,4).map((x,i) => tile(x, MAIN[i+1][0], ''))),
-    el('div', {className:'minerals'}, ...extras.filter(x => !offTile.includes(x[0])).map(([name, value, r, partial]) => {
+    el('div', {className:'minerals'}, ...rows.filter(x => selected.includes(x.key)).map(({name, value, r, partial}) => {
       const tile = el('div', {className:'mineral'}, value, el('small', {textContent:name}));
       if (r) {
         const fill = el('i');
@@ -813,13 +849,13 @@ function render() {
     el('details', {open: !!wasOpen}, el('summary', {textContent:'Other nutrients'}),
       ...(targets.sex && targets.age ? [el('span', {className:'muted', textContent:'Percentages compare with the adult daily recommendation (RDA or AI) in the unit shown.'})] : []),
       ...(day.length ? [el('span', {className:'muted', textContent:'≥ means some foods have no data for that value, and – means none do.'})] : []),
-      el('span', {className:'muted', textContent:'* not reported for every food, so the true total may be higher.'}),
-      nutrientTable([...offTileRows, ...[...micros.values()].sort((a,b) => a.name.localeCompare(b.name))
-        .map(r => {
-          const i = intake(r.name, r.sum, r.unit);
-          return [r.name + (r.count < day.length ? ' *' : ''),
-            `${fmt(r.sum)} ${r.unit}${i ? ` (${i.pct}% of ${i.goal} ${i.unit})` : ''}`];
-        })])));
+      el('span', {className:'muted', textContent:'Tick a nutrient to show it on the main display.'}),
+      ...rows.map(x => {
+        const box = el('input', {type:'checkbox', checked: selected.includes(x.key)});
+        box.onchange = () => setTile(x.key, box.checked);
+        return el('label', {className:'pickRow'}, box, el('span', {textContent: x.name}),
+          el('span', {textContent: x.value + (x.r ? ` (${percent(x)} ${x.r.unit})` : '')}));
+      })));
 
   const out = [];
   for (const meal of ['Breakfast','Lunch','Dinner','Snack']) {
@@ -851,7 +887,7 @@ function download(name, type, text) {
 }
 
 $('expJson').onclick = () => download(`food-log-${localDate(new Date())}.json`, 'application/json',
-  JSON.stringify({app:'foodlog', version:1, targets:readTargets(), entries, recipes, foods}));
+  JSON.stringify({app:'foodlog', version:1, targets:readTargets(), tiles:readTiles(), entries, recipes, foods}));
 $('imp').onclick = () => $('file').click();
 
 function validFood(f) {
@@ -892,6 +928,9 @@ async function importText(text) {
     localStorage.setItem('targets', JSON.stringify(clean));
     fillTargets();
   }
+  const tiles = data.tiles;
+  if (tiles && Array.isArray(tiles.keys) && tiles.keys.every(k => typeof k === 'string') && tiles.updated > readTiles().updated)
+    localStorage.setItem('tiles', JSON.stringify({keys: tiles.keys, updated: tiles.updated}));
   await write(changed);
   const saved = new Map(recipes.map(r => [r.id, r.updated]));
   const newer = incoming.filter(r => !saved.has(r.id) || r.updated > saved.get(r.id));
